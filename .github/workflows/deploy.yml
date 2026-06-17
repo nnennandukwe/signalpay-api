@@ -1,0 +1,26 @@
+name: Deploy payment API
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    outputs:
+      image_digest: ${{ steps.image.outputs.image_digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: image
+        uses: nnennandukwe/signalpay-contracts/actions/publish-image@main
+        with:
+          service: signalpay-api
+          image: ghcr.io/nnennandukwe/signalpay-api
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Register release candidate
+        run: |
+          echo "Deploying signalpay-api with ${{ needs.publish.outputs.image_digest }}"
