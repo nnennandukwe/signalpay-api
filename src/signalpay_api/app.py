@@ -74,14 +74,18 @@ def require_principal(
 
 
 def build_review_event(payment: dict[str, Any]) -> dict[str, Any]:
-    """Build the payment event emitted when operator review is required."""
+    """Build the payment event emitted when operator review is required.
+
+    Note: The shared signalpay-contracts schema currently enumerates only
+    pending/authorized/captured/failed payment statuses.
+    """
     return dict(
         build_payment_event(
             payment_id=payment["paymentId"],
             customer_id=payment["customerId"],
             amount=payment["amount"],
-            currency="USD",
-            status="under_review",
+            currency=payment["currency"],
+            status="pending",
         )
     )
 
@@ -123,7 +127,7 @@ def capture_payment(
         payment_id=payment["paymentId"],
         customer_id=payment["customerId"],
         amount=payment["amount"],
-        currency="USD",
+        currency=payment["currency"],
         status="captured",
     )
     payment_events.append(dict(event))
@@ -152,7 +156,7 @@ def review_payment(
         return idempotency_results[result_key]
 
     payment = payments[payment_id]
-    payment["status"] = "under_review"
+    payment["status"] = "pending"
 
     payment_events.append(build_review_event(payment))
     idempotency_results[result_key] = deepcopy(payment)
