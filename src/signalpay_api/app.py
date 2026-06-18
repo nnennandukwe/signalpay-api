@@ -1,11 +1,19 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from signalpay_contracts import build_payment_event, verify_session
+
+PaymentStatus = Literal[
+    "pending",
+    "authorized",
+    "captured",
+    "failed",
+    "under_review",
+]
 
 
 class Payment(BaseModel):
@@ -13,7 +21,7 @@ class Payment(BaseModel):
     customer_id: str = Field(alias="customerId")
     amount: int
     currency: str
-    status: str
+    status: PaymentStatus
 
     model_config = {"populate_by_name": True}
 
@@ -31,7 +39,7 @@ INITIAL_PAYMENTS: dict[str, dict[str, Any]] = {
         "customerId": "cus_9002",
         "amount": 4900,
         "currency": "USD",
-        "status": "pending",
+        "status": "under_review",
     },
 }
 
