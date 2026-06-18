@@ -48,6 +48,22 @@ def test_capture_is_idempotent_and_emits_one_event() -> None:
     assert payment_events[0]["type"] == "payment.captured"
 
 
+def test_review_payment_emits_review_status_event() -> None:
+    """Review transition emits a payment event for operator attention."""
+    response = client().post(
+        "/payments/pay_1001/review",
+        headers=auth() | {"Idempotency-Key": "review-pay-1001-001"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "under_review"
+    assert len(payment_events) == 1
+    assert payment_events[0]["paymentId"] == "pay_1001"
+    assert payment_events[0]["customerId"] == "cus_9001"
+    assert payment_events[0]["status"] == "under_review"
+    assert payment_events[0]["type"] == "payment.under_review"
+
+
 def test_capture_requires_capture_scope() -> None:
     response = client().post(
         "/payments/pay_1001/capture",
