@@ -112,6 +112,12 @@ def capture_payment(
         return idempotency_results[result_key]
 
     payment = payments[payment_id]
+    if payment["status"] == "under_review":
+        raise HTTPException(
+            status_code=409,
+            detail="payment is under review and cannot be captured",
+        )
+
     payment["status"] = "captured"
 
     event = build_payment_event(
