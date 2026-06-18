@@ -94,6 +94,18 @@ def capture_payment(
         raise HTTPException(status_code=404, detail="payment not found")
 
     payment = payments[payment_id]
+    current_status = payment.get("status")
+
+    if current_status == "captured":
+        # Idempotent response: do not emit duplicate captured events.
+        return payment
+
+    if current_status != "authorized":
+        raise HTTPException(
+            status_code=409,
+            detail="payment must be authorized to capture",
+        )
+
     payment["status"] = "captured"
 
     event = build_payment_event(

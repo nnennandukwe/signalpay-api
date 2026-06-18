@@ -33,8 +33,18 @@ def test_capture_accepts_requests_without_an_idempotency_key() -> None:
     assert response.json()["status"] == "captured"
 
 
-def test_capture_replays_are_processed_independently() -> None:
-    """Repeated capture requests are processed as independent operations."""
+def test_capture_rejects_pending_payments() -> None:
+    api = client()
+
+    response = api.post("/payments/pay_1002/capture", headers=auth())
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "payment must be authorized to capture"
+    assert len(payment_events) == 0
+
+
+def test_capture_replays_do_not_emit_duplicate_events() -> None:
+    """Repeated capture requests return the same result but do not emit duplicate events."""
     api = client()
     headers = auth() | {"Idempotency-Key": "cap-pay-1001-001"}
 
@@ -45,11 +55,9 @@ def test_capture_replays_are_processed_independently() -> None:
     assert second.status_code == 200
     assert first.json() == second.json()
     assert first.json()["status"] == "captured"
-    assert len(payment_events) == 2
+    assert len(payment_events) == 1
     assert payment_events[0]["customerId"] == "cus_9001"
     assert payment_events[0]["type"] == "payment.captured"
-    assert payment_events[1]["customerId"] == "cus_9001"
-    assert payment_events[1]["type"] == "payment.captured"
 
 
 def test_capture_requires_capture_scope() -> None:
