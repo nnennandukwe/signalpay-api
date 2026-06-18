@@ -84,8 +84,6 @@ def build_capture_event(payment: dict[str, Any]) -> dict[str, Any]:
             status="captured",
         )
     )
-    customer_id = event.pop("customerId")
-    event["customer"] = {"id": customer_id}
     return event
 
 
