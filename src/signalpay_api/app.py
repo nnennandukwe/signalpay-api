@@ -73,6 +73,19 @@ def require_principal(
         )
 
 
+def build_review_event(payment: dict[str, Any]) -> dict[str, Any]:
+    """Build the payment event emitted when operator review is required."""
+    return dict(
+        build_payment_event(
+            payment_id=payment["paymentId"],
+            customer_id=payment["customerId"],
+            amount=payment["amount"],
+            currency="USD",
+            status="under_review",
+        )
+    )
+
+
 @app.get("/payments/{payment_id}", response_model=Payment, response_model_by_alias=True)
 def get_payment(
     payment_id: str,
@@ -114,5 +127,33 @@ def capture_payment(
         status="captured",
     )
     payment_events.append(dict(event))
+    idempotency_results[result_key] = deepcopy(payment)
+    return payment
+
+
+@app.post("/payments/{payment_id}/review", response_model=Payment, response_model_by_alias=True)
+def review_payment(
+    payment_id: str,
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+    idempotency_key: Annotated[
+        str | None,
+        Header(alias="Idempotency-Key"),
+    ] = None,
+) -> dict[str, Any]:
+    """Mark a payment for operator review and emit the review event."""
+    require_principal(authorization, required_scope="payments:capture")
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
+    if payment_id not in payments:
+        raise HTTPException(status_code=404, detail="payment not found")
+
+    result_key = (f"review:{payment_id}", idempotency_key)
+    if result_key in idempotency_results:
+        return idempotency_results[result_key]
+
+    payment = payments[payment_id]
+    payment["status"] = "under_review"
+
+    payment_events.append(build_review_event(payment))
     idempotency_results[result_key] = deepcopy(payment)
     return payment
