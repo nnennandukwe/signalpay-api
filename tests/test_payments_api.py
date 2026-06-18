@@ -26,6 +26,8 @@ def test_get_payment_returns_contract_shape() -> None:
 
 
 def test_get_payment_can_return_review_status() -> None:
+    """Ensure the API can return the `under_review` payment status."""
+
     response = client().get("/payments/pay_1002", headers=auth("sp_live_payments_reader"))
 
     assert response.status_code == 200
