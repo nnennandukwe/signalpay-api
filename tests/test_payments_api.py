@@ -25,7 +25,9 @@ def test_get_payment_returns_contract_shape() -> None:
     }
 
 
-def test_get_payment_can_return_review_status() -> None:
+def test_get_payment_returns_pending_status() -> None:
+    """Return a payment with a contract-supported status literal."""
+
     response = client().get("/payments/pay_1002", headers=auth("sp_live_payments_reader"))
 
     assert response.status_code == 200
@@ -34,7 +36,7 @@ def test_get_payment_can_return_review_status() -> None:
         "customerId": "cus_9002",
         "amount": 4900,
         "currency": "USD",
-        "status": "under_review",
+        "status": "pending",
     }
 
 
@@ -59,6 +61,18 @@ def test_capture_is_idempotent_and_emits_one_event() -> None:
     assert len(payment_events) == 1
     assert payment_events[0]["customerId"] == "cus_9001"
     assert payment_events[0]["type"] == "payment.captured"
+
+
+def test_capture_rejects_non_authorized_payments() -> None:
+    """Reject capture attempts for payments that are not in an authorized state."""
+
+    response = client().post(
+        "/payments/pay_1002/capture",
+        headers=auth() | {"Idempotency-Key": "cap-pay-1002-001"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "payment is not capturable from current status"
 
 
 def test_capture_requires_capture_scope() -> None:
