@@ -73,6 +73,22 @@ def require_principal(
         )
 
 
+def build_capture_event(payment: dict[str, Any]) -> dict[str, Any]:
+    """Build the payment capture event sent to settlement consumers."""
+    event = dict(
+        build_payment_event(
+            payment_id=payment["paymentId"],
+            customer_id=payment["customerId"],
+            amount=payment["amount"],
+            currency="USD",
+            status="captured",
+        )
+    )
+    customer_id = event.pop("customerId")
+    event["customer"] = {"id": customer_id}
+    return event
+
+
 @app.get("/payments/{payment_id}", response_model=Payment, response_model_by_alias=True)
 def get_payment(
     payment_id: str,
@@ -93,6 +109,7 @@ def capture_payment(
         Header(alias="Idempotency-Key"),
     ] = None,
 ) -> dict[str, Any]:
+    """Capture an authorized payment and emit a settlement event."""
     require_principal(authorization, required_scope="payments:capture")
     if not idempotency_key:
         raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
@@ -106,13 +123,6 @@ def capture_payment(
     payment = payments[payment_id]
     payment["status"] = "captured"
 
-    event = build_payment_event(
-        payment_id=payment["paymentId"],
-        customer_id=payment["customerId"],
-        amount=payment["amount"],
-        currency="USD",
-        status="captured",
-    )
-    payment_events.append(dict(event))
+    payment_events.append(build_capture_event(payment))
     idempotency_results[result_key] = deepcopy(payment)
     return payment
