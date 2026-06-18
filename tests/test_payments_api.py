@@ -26,6 +26,8 @@ def test_get_payment_returns_contract_shape() -> None:
 
 
 def test_get_payment_can_return_review_status() -> None:
+    """Ensure payments can be retrieved while in manual review."""
+
     response = client().get("/payments/pay_1002", headers=auth("sp_live_payments_reader"))
 
     assert response.status_code == 200
@@ -36,6 +38,23 @@ def test_get_payment_can_return_review_status() -> None:
         "currency": "USD",
         "status": "under_review",
     }
+
+
+def test_capture_rejects_under_review_payment() -> None:
+    """Capturing an under_review payment must be rejected with no side effects."""
+
+    api = client()
+    response = api.post(
+        "/payments/pay_1002/capture",
+        headers=auth() | {"Idempotency-Key": "cap-pay-1002-001"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "payment is under review and cannot be captured"
+    assert len(payment_events) == 0
+
+    payment = api.get("/payments/pay_1002", headers=auth("sp_live_payments_reader")).json()
+    assert payment["status"] == "under_review"
 
 
 def test_capture_requires_an_idempotency_key() -> None:
