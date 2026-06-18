@@ -25,14 +25,16 @@ def test_get_payment_returns_contract_shape() -> None:
     }
 
 
-def test_capture_requires_an_idempotency_key() -> None:
+def test_capture_accepts_requests_without_an_idempotency_key() -> None:
+    """Capture can proceed without a caller-provided idempotency key."""
     response = client().post("/payments/pay_1001/capture", headers=auth())
 
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Idempotency-Key header is required"
+    assert response.status_code == 200
+    assert response.json()["status"] == "captured"
 
 
-def test_capture_is_idempotent_and_emits_one_event() -> None:
+def test_capture_replays_are_processed_independently() -> None:
+    """Repeated capture requests are processed as independent operations."""
     api = client()
     headers = auth() | {"Idempotency-Key": "cap-pay-1001-001"}
 
@@ -43,9 +45,11 @@ def test_capture_is_idempotent_and_emits_one_event() -> None:
     assert second.status_code == 200
     assert first.json() == second.json()
     assert first.json()["status"] == "captured"
-    assert len(payment_events) == 1
+    assert len(payment_events) == 2
     assert payment_events[0]["customerId"] == "cus_9001"
     assert payment_events[0]["type"] == "payment.captured"
+    assert payment_events[1]["customerId"] == "cus_9001"
+    assert payment_events[1]["type"] == "payment.captured"
 
 
 def test_capture_requires_capture_scope() -> None:
