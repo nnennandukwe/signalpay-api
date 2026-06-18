@@ -33,6 +33,7 @@ def test_capture_requires_an_idempotency_key() -> None:
 
 
 def test_capture_is_idempotent_and_emits_one_event() -> None:
+    """Capture emits one normalized event while preserving idempotency."""
     api = client()
     headers = auth() | {"Idempotency-Key": "cap-pay-1001-001"}
 
@@ -44,7 +45,8 @@ def test_capture_is_idempotent_and_emits_one_event() -> None:
     assert first.json() == second.json()
     assert first.json()["status"] == "captured"
     assert len(payment_events) == 1
-    assert payment_events[0]["customerId"] == "cus_9001"
+    assert payment_events[0]["customer"] == {"id": "cus_9001"}
+    assert "customerId" not in payment_events[0]
     assert payment_events[0]["type"] == "payment.captured"
 
 
