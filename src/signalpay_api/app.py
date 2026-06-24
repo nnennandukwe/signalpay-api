@@ -37,6 +37,9 @@ INITIAL_PAYMENTS: dict[str, dict[str, Any]] = {
 
 payments: dict[str, dict[str, Any]] = deepcopy(INITIAL_PAYMENTS)
 payment_events: list[dict[str, Any]] = []
+# Tracks successful capture requests to enforce per-payment idempotency.
+# Keyed by payment_id with the Idempotency-Key used for the capture.
+capture_idempotency: dict[str, str] = {}
 
 app = FastAPI(
     title="SignalPay Payments API",
@@ -49,6 +52,7 @@ def reset_state() -> None:
     payments.clear()
     payments.update(deepcopy(INITIAL_PAYMENTS))
     payment_events.clear()
+    capture_idempotency.clear()
 
 
 def require_principal(
@@ -87,14 +91,32 @@ def get_payment(
 def capture_payment(
     payment_id: str,
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+    idempotency_key: Annotated[
+        str | None,
+        Header(alias="Idempotency-Key"),
+    ] = None,
 ) -> dict[str, Any]:
     """Capture an authorized payment and emit a settlement event."""
     require_principal(authorization, required_scope="payments:capture")
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
     if payment_id not in payments:
         raise HTTPException(status_code=404, detail="payment not found")
 
     payment = payments[payment_id]
+
+    # Enforce idempotency: successful captures are keyed by (payment_id, Idempotency-Key).
+    # Replays with the same key return the current payment state without emitting new events.
+    if payment.get("status") == "captured":
+        if capture_idempotency.get(payment_id) == idempotency_key:
+            return payment
+        raise HTTPException(
+            status_code=409,
+            detail="payment already captured with a different Idempotency-Key",
+        )
+
     payment["status"] = "captured"
+    capture_idempotency[payment_id] = idempotency_key
 
     event = build_payment_event(
         payment_id=payment["paymentId"],
